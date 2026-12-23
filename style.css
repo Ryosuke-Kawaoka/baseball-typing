@@ -31,7 +31,7 @@ select{background:#fff;color:#111}
   width:100vw;
   height:100vh;
   overflow:hidden;
-  background:#07111e url('stadium_escon.png') center center/cover no-repeat;
+  background:#07111e url('stadiums/01_escon.png') center center/cover no-repeat;
 }
 
 /* ---------- 上部UI ---------- */
@@ -506,3 +506,7 @@ select{background:#fff;color:#111}
 .wordModalCard .wordRows{max-height:36vh}
 #chooseThemeAgain{margin:8px 0 0;background:#d9edff;color:#10233b}
 @media(max-width:760px){#themeSelect{max-width:135px;min-width:90px}.themeEditor{grid-template-columns:100px minmax(0,1fr)}}
+
+/* v38: 長い球場名称で操作欄がはみ出さないようにする */
+#backgroundSelect{max-width:min(250px,44vw)}
+#appearanceBgSelect{min-width:0}

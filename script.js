@@ -1,7 +1,7 @@
 'use strict';
 
 /* =========================================================
-   タイピング ホームランチャレンジ v37
+   タイピング ホームランチャレンジ v38
    - ゲーム進行
    - ローマ字入力
    - 単語設定
@@ -37,9 +37,24 @@ const DEFAULT_WORDS = [
   ['きょうりゅう','kyouryuu'],['しょうぼうしゃ','shoubousha']
 ];
 
+// 画像上のマウンド接地点（1672×941画像の座標）を各球場に保持。
+const STADIUM_IMAGE_WIDTH = 1672;
+const STADIUM_IMAGE_HEIGHT = 941;
 const BUILTIN_STADIUMS = [
-  {id:'escon', name:'エスコンフィールド', url:'stadium_escon.png', builtin:true},
-  {id:'dodgers', name:'ドジャースタジアム', url:'stadium_dodgers.jpg', builtin:true}
+  {id:'escon', name:'エスコンフィールドHOKKAIDO', url:'stadiums/01_escon.png', moundY:734/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'rakuten', name:'楽天モバイル 最強パーク宮城', url:'stadiums/02_rakuten.png', moundY:537/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'belluna', name:'ベルーナドーム', url:'stadiums/03_belluna.png', moundY:601/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'zozo', name:'ZOZOマリンスタジアム', url:'stadiums/04_zozo.png', moundY:596/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'tokyo', name:'東京ドーム', url:'stadiums/05_tokyo.png', moundY:592/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'jingu', name:'明治神宮野球場', url:'stadiums/06_jingu.png', moundY:558/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'yokohama', name:'横浜スタジアム', url:'stadiums/07_yokohama.png', moundY:585/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'vantelin', name:'バンテリンドーム ナゴヤ', url:'stadiums/08_vantelin.png', moundY:625/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'kyocera', name:'京セラドーム大阪', url:'stadiums/09_kyocera.png', moundY:630/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'koshien', name:'阪神甲子園球場', url:'stadiums/10_koshien.png', moundY:578/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'mazda', name:'MAZDA Zoom-Zoom スタジアム広島', url:'stadiums/11_mazda.png', moundY:608/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'paypay', name:'みずほPayPayドーム福岡', url:'stadiums/12_paypay.png', moundY:649/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'hottomotto', name:'ほっともっとフィールド神戸', url:'stadiums/13_hottomotto.png', moundY:568/STADIUM_IMAGE_HEIGHT, builtin:true},
+  {id:'dodgers', name:'ドジャースタジアム', url:'stadiums/14_dodger.png', moundY:566/STADIUM_IMAGE_HEIGHT, builtin:true}
 ];
 
 const DEFAULT_APPEARANCE = {
@@ -583,8 +598,21 @@ function saveAppearanceStore(){
   catch(_e){}
 }
 
+function appearanceKey(id){
+  return BUILTIN_STADIUMS.some(s=>s.id===id) ? 'stadium-v38:'+id : id;
+}
+
 function appearanceFor(id){
-  return {...DEFAULT_APPEARANCE,...(appearanceStore[id]||{})};
+  const stadium = BUILTIN_STADIUMS.find(s=>s.id===id);
+  if(!stadium) return {...DEFAULT_APPEARANCE,...(appearanceStore[id]||{})};
+  // 新しい背景には旧背景の投手位置を流用しない。キーボード・出題枠の設定は引き継ぐ。
+  const previous = appearanceStore[id] || {};
+  const ui = {};
+  for(const key of ['keyboardX','keyboardY','keyboardScale','wordX','wordY','wordScale']){
+    if(Number.isFinite(previous[key])) ui[key]=previous[key];
+  }
+  return {...DEFAULT_APPEARANCE, pitcherScale:85, wordX:76, wordScale:72,
+    ...ui, ...(appearanceStore[appearanceKey(id)]||{})};
 }
 
 function openStadiumDB(){
@@ -756,37 +784,75 @@ function currentBallReleaseYOffset(){
   return Number.isFinite(v) ? v : -10;
 }
 
+// CSSの cover / 拡大率 / position と同じ描画領域を求める。
+function stadiumImageRect(stadium,appearance,app){
+  const w=app.clientWidth,h=app.clientHeight;
+  const aspect=STADIUM_IMAGE_WIDTH/STADIUM_IMAGE_HEIGHT;
+  const width=appearance.bgScale===100 ? Math.max(w,h*aspect) : w*appearance.bgScale/100;
+  const height=width/aspect;
+  return {left:(w-width)*appearance.bgX/100,top:(h-height)*appearance.bgY/100,width,height};
+}
+
+function applyPitcherPosition(stadium,appearance){
+  const app=$('app'),game=$('game'),pitcher=document.querySelector('.pitcherWrap');
+  if(stadium.builtin){
+    const image=stadiumImageRect(stadium,appearance,app);
+    const gameOffset=game.getBoundingClientRect().top-app.getBoundingClientRect().top;
+    const x=image.left+image.width*.5+(appearance.pitcherX-50)*game.clientWidth/100;
+    const y=image.top+image.height*stadium.moundY-gameOffset+appearance.pitcherY;
+    // 元の透過PNGには足元に14pxほどの余白がある。接地点を補正する。
+    const spriteH=Math.min(188,pitcher.offsetHeight,pitcher.offsetWidth*188/152);
+    const scale=appearance.pitcherScale/100;
+    pitcher.style.left=x+'px';
+    pitcher.style.top=(y-pitcher.offsetHeight+spriteH*(14/188)*scale)+'px';
+  }else{
+    pitcher.style.left=appearance.pitcherX+'%';
+    pitcher.style.top=appearance.pitcherY+'px';
+  }
+  pitcher.style.transform='translateX(-50%) scale('+appearance.pitcherScale/100+')';
+}
+
+// 標準球場は投球フォームの手の位置を基準にする。
+// 追加球場の旧設定は従来の出所基準を維持する。
+function ballReleasePoint(){
+  const game=$('game'),appearance=appearanceFor(state.selectedStadiumId);
+  const stadium=BUILTIN_STADIUMS.find(s=>s.id===state.selectedStadiumId);
+  if(!stadium) return {x:game.clientWidth*appearance.pitcherX/100,
+    y:game.clientHeight*.08+currentBallReleaseYOffset()};
+  const pitcher=document.querySelector('.pitcherWrap');
+  const rect=pitcher.getBoundingClientRect(),g=game.getBoundingClientRect();
+  const scale=appearance.pitcherScale/100;
+  const h=Math.min(188,pitcher.offsetHeight,pitcher.offsetWidth*188/152)*scale;
+  return {x:rect.left+rect.width/2-h*(.27*152/188)-g.left,
+    y:rect.bottom-h*.62-g.top+currentBallReleaseYOffset()};
+}
+
 function updateBallReleasePreview(){
-  const preview = $('ballReleasePreview');
-  if(!preview) return;
-  const appearance = appearanceFor(state.selectedStadiumId);
-  preview.style.left = `${appearance.pitcherX}%`;
-  preview.style.top = `calc(8% + ${currentBallReleaseYOffset()}px)`;
+  const preview=$('ballReleasePreview');
+  if(!preview)return;
+  const point=ballReleasePoint();
+  preview.style.left=point.x+'px';
+  preview.style.top=point.y+'px';
 }
 
 function applyAppearance(){
-  const stadium = stadiumLibrary.find(s=>s.id===state.selectedStadiumId) || BUILTIN_STADIUMS[0];
-  const appearance = appearanceFor(state.selectedStadiumId);
-  const app = $('app');
-  const pitcher = document.querySelector('.pitcherWrap');
-  const keyboard = $('keyboardGuide');
-  const wordPanel = document.querySelector('.wordPanel');
-
-  app.style.backgroundImage = `url("${stadium.url}")`;
-  app.style.backgroundPosition = `${appearance.bgX}% ${appearance.bgY}%`;
-  app.style.backgroundSize = appearance.bgScale===100 ? 'cover' : `${appearance.bgScale}% auto`;
-
-  pitcher.style.left = `${appearance.pitcherX}%`;
-  pitcher.style.top = `${appearance.pitcherY}px`;
-  pitcher.style.transform = `translateX(-50%) scale(${appearance.pitcherScale/100})`;
-
-  keyboard.style.left = `${appearance.keyboardX}%`;
-  keyboard.style.bottom = `calc(8px + ${appearance.keyboardY}px)`;
-  keyboard.style.transform = `translateX(-50%) scale(${appearance.keyboardScale/100})`;
-
-  wordPanel.style.left = `${appearance.wordX}%`;
-  wordPanel.style.bottom = `calc(23% + ${appearance.wordY}px)`;
-  wordPanel.style.transform = `translateX(-50%) scale(${appearance.wordScale/100})`;
+  const stadium=stadiumLibrary.find(s=>s.id===state.selectedStadiumId)||BUILTIN_STADIUMS[0];
+  const appearance=appearanceFor(state.selectedStadiumId);
+  const app=$('app'),keyboard=$('keyboardGuide'),wordPanel=document.querySelector('.wordPanel');
+  app.style.backgroundImage='url("'+stadium.url+'")';
+  app.style.backgroundPosition=appearance.bgX+'% '+appearance.bgY+'%';
+  app.style.backgroundSize=appearance.bgScale===100 ? 'cover' : appearance.bgScale+'% auto';
+  applyPitcherPosition(stadium,appearance);
+  keyboard.style.left=appearance.keyboardX+'%';
+  keyboard.style.bottom='calc(8px + '+appearance.keyboardY+'px)';
+  keyboard.style.transform='translateX(-50%) scale('+appearance.keyboardScale/100+')';
+  // 初期状態では右側に配置し、マウンド上の投手が枠に隠れにくくする。
+  // 横幅が狭いときには右に飛び出さないようにする（設定値は保持）。
+  const wordHalf=wordPanel.offsetWidth*appearance.wordScale/200;
+  const wordCenter=Math.max(wordHalf,Math.min($('game').clientWidth-wordHalf,$('game').clientWidth*appearance.wordX/100));
+  wordPanel.style.left=stadium.builtin ? wordCenter+'px' : appearance.wordX+'%';
+  wordPanel.style.bottom='calc(23% + '+appearance.wordY+'px)';
+  wordPanel.style.transform='translateX(-50%) scale('+appearance.wordScale/100+')';
   updateBallReleasePreview();
 }
 
@@ -818,7 +884,7 @@ function syncAppearanceControls(){
 }
 
 function updateAppearanceFromControls(){
-  appearanceStore[state.selectedStadiumId] = {
+  appearanceStore[appearanceKey(state.selectedStadiumId)] = {
     bgX:+$('bgPosX').value,
     bgY:+$('bgPosY').value,
     bgScale:+$('bgScale').value,
@@ -849,7 +915,8 @@ function selectStadium(id){
 }
 
 function resetCurrentAppearance(){
-  delete appearanceStore[state.selectedStadiumId];
+  delete appearanceStore[appearanceKey(state.selectedStadiumId)];
+  if(BUILTIN_STADIUMS.some(s=>s.id===state.selectedStadiumId)) delete appearanceStore[state.selectedStadiumId];
   saveAppearanceStore();
   syncAppearanceControls();
   applyAppearance();
@@ -1056,7 +1123,9 @@ function startPitch(){
 
   state.startAt = performance.now();
   $('ball').style.opacity = '1';
-  $('ball').style.top=`calc(8% + ${currentBallReleaseYOffset()}px)`;
+  const release=ballReleasePoint();
+  $('ball').style.left=release.x+'px';
+  $('ball').style.top=release.y+'px';
   $('ball').style.transform = 'translate(-50%,-50%) scale(.55)';
   $('ball').style.filter = 'blur(0px)';
   state.raf = requestAnimationFrame(tick);
@@ -1072,8 +1141,12 @@ function tick(now){
   $('timerFill').style.transform = `scaleX(${1-progress})`;
 
   const scale = .55 + progress*10.5;
-  const top = 8 + progress*65;
-  $('ball').style.top=`calc(${top}% + ${currentBallReleaseYOffset()}px)`;
+  const release=ballReleasePoint();
+  const game=$('game');
+  const isBuiltin=BUILTIN_STADIUMS.some(s=>s.id===state.selectedStadiumId);
+  const endY=isBuiltin ? Math.max(release.y,game.clientHeight*.85) : release.y+game.clientHeight*.65;
+  $('ball').style.left=(release.x+(game.clientWidth*.5-release.x)*progress)+'px';
+  $('ball').style.top=(release.y+(endY-release.y)*progress)+'px';
   $('ball').style.transform = `translate(-50%,-50%) scale(${scale})`;
   $('ball').style.filter = `blur(${Math.max(0,progress-.82)*8}px)`;
 
@@ -1224,6 +1297,7 @@ function openTimeout(){
     state.pausedElapsed = (performance.now()-state.startAt)/1000;
     state.pauseBallState = {
       top:$('ball').style.top,
+      left:$('ball').style.left,
       transform:$('ball').style.transform,
       filter:$('ball').style.filter,
       opacity:$('ball').style.opacity
@@ -1321,7 +1395,10 @@ function bindEvents(){
   window.addEventListener('keydown',e=>{
     if(e.key!=='Escape') return;
     ['wordModal','timeoutModal','appearanceModal'].forEach(id=>{
-      if($(id)?.classList.contains('show')) hideModal(id);
+      if($(id)?.classList.contains('show')){
+        if(id==='appearanceModal') $('ballReleasePreview').style.display='none';
+        hideModal(id);
+      }
     });
   },true);
 
@@ -1538,7 +1615,7 @@ if($('appearanceDragHandle')){
   updateBallReleasePreview();
 }
 
-window.addEventListener('resize',keepAppearancePanelOnScreen);
+window.addEventListener('resize',()=>{keepAppearancePanelOnScreen();applyAppearance();});
 
 
 if($('kakushinFileInput')){
