@@ -491,3 +491,18 @@ select{background:#fff;color:#111}
 .kakushinImageName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.84rem;font-weight:800}
 .kakushinDeleteBtn{flex:0 0 auto;padding:6px 10px!important;background:#7d2630!important;color:#fff!important;border-radius:8px!important}
 .kakushinBuiltIn{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:.82rem;opacity:.82}
+
+/* v36: テーマ別単語登録 */
+#app{display:flex;flex-direction:column}
+.hud,.challengeStatus{flex:0 0 auto}
+.game{flex:1 1 0;height:auto;min-height:0}
+#themeSelect{max-width:180px;min-width:115px}
+.themeEditor{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:center;margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:rgba(4,12,24,.35)}
+.themeEditor label{font-size:.85rem;font-weight:800}
+.themeEditor input{width:100%;min-width:0;padding:9px 12px;border:1px solid #2a395c;border-radius:10px;background:#0b1630;color:#fff}
+.themeEditorActions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.themeEditorActions button{font-size:.85rem;background:#d9edff;color:#10233b}
+#deleteThemeBtn{background:#7d2630;color:#fff}
+.wordModalCard .wordRows{max-height:36vh}
+#chooseThemeAgain{margin:8px 0 0;background:#d9edff;color:#10233b}
+@media(max-width:760px){#themeSelect{max-width:135px;min-width:90px}.themeEditor{grid-template-columns:100px minmax(0,1fr)}}

@@ -1,7 +1,7 @@
 'use strict';
 
 /* =========================================================
-   タイピング ホームランチャレンジ v27
+   タイピング ホームランチャレンジ v37
    - ゲーム進行
    - ローマ字入力
    - 単語設定
@@ -17,6 +17,7 @@ const $$ = selector => [...document.querySelectorAll(selector)];
 const TOTAL_PITCHES = 10;
 const BALL_RELEASE_Y_OFFSET = -10;
 const WORD_STORAGE_KEY = 'typingBaseballCustomWordsV1';
+const THEME_STORAGE_KEY = 'typingBaseballWordThemesV1';
 const BG_STORAGE_KEY = 'typingBaseballBackgroundV2';
 const APPEARANCE_STORAGE_KEY = 'typingBaseballAppearanceV2';
 const STADIUM_DB_NAME = 'typingBaseballStadiumDB';
@@ -78,11 +79,15 @@ const state = {
   pausedElapsed:0,
   pauseBallState:null,
   lastWordKey:null,
+  wordDeck:[],
   selectedStadiumId:'escon',
   selectedCustomFile:null
 };
 
-let words = loadWords();
+let themeStore = loadThemes();
+let themeDraft = null;
+let editingThemeId = null;
+let words = selectedTheme().words;
 let stadiumLibrary = [...BUILTIN_STADIUMS];
 let appearanceStore = loadAppearanceStore();
 let customKakushinImages = [];
@@ -137,9 +142,132 @@ function loadWords(){
   return DEFAULT_WORDS.map(w => [...w]);
 }
 
-function saveWords(){
-  try{ localStorage.setItem(WORD_STORAGE_KEY,JSON.stringify(words)); }
-  catch(_e){}
+// 旧バージョンの登録単語は「基本テーマ」に引き継ぐ。
+function loadThemes(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY));
+    if(Array.isArray(saved?.themes)){
+      const themes = saved.themes.filter(t=>t && typeof t.id==='string' && typeof t.name==='string' && Array.isArray(t.words))
+        .map(t=>({id:t.id,name:t.name,words:t.words.filter(w=>Array.isArray(w) && typeof w[0]==='string' && typeof w[1]==='string' && w[0].trim() && w[1].trim()).slice(0,MAX_WORDS)}));
+      const playable = themes.find(t=>t.id===saved.selectedId && t.words.length) || themes.find(t=>t.words.length);
+      if(playable) return {themes,selectedId:playable.id};
+    }
+  }catch(_e){}
+  return {themes:[{id:'default',name:'基本テーマ',words:loadWords()}],selectedId:'default'};
+}
+
+function selectedTheme(){
+  return themeStore.themes.find(t=>t.id===themeStore.selectedId);
+}
+
+function persistThemes(store){
+  try{
+    localStorage.setItem(THEME_STORAGE_KEY,JSON.stringify(store));
+    return true;
+  }catch(_e){
+    alert('テーマを保存できませんでした。ブラウザの保存設定や空き容量を確認してください。');
+    return false;
+  }
+}
+
+function renderThemeOptions(select, themes, selectedId, playableOnly=false){
+  select.replaceChildren();
+  themes.forEach(t=>{
+    const option = document.createElement('option');
+    option.value = t.id;
+    option.textContent = t.name+'（'+t.words.length+'語）';
+    option.disabled = playableOnly && !t.words.length;
+    select.appendChild(option);
+  });
+  select.value = selectedId;
+}
+
+function refreshPlayThemes(){
+  renderThemeOptions($('themeSelect'),themeStore.themes,themeStore.selectedId,true);
+  words = selectedTheme().words;
+}
+
+function changePlayTheme(id){
+  if(state.challenge) return;
+  const theme = themeStore.themes.find(t=>t.id===id && t.words.length);
+  if(theme){
+    const next = {...themeStore,selectedId:id};
+    if(persistThemes(next)) themeStore=next;
+  }
+  refreshPlayThemes();
+  $('themeSelect').blur();
+}
+
+function editingTheme(){
+  return themeDraft.find(t=>t.id===editingThemeId);
+}
+
+// 未完成の行を黙って捨てない。テーマを切り替える前にも検査する。
+function flushThemeRows(){
+  const rows = [...$('wordRows').children];
+  const unfinished = rows.find(row=>{
+    const label=row.querySelector('.wordLabelInput').value.trim();
+    const kana=row.querySelector('.wordKanaInput').value.trim();
+    return Boolean(label)!==Boolean(kana);
+  });
+  if(unfinished){
+    alert('表示する文字とふりがなを両方入力してください。');
+    unfinished.querySelector('.wordLabelInput').focus();
+    return false;
+  }
+  editingTheme().words = collectWordRows();
+  return true;
+}
+
+function renderEditTheme(){
+  const current = editingTheme();
+  renderThemeOptions($('editThemeSelect'),themeDraft,editingThemeId);
+  $('themeNameInput').value = current.name;
+  $('deleteThemeBtn').disabled = themeDraft.length<=1;
+  fillWordRows(current.words);
+}
+
+function switchEditTheme(id){
+  if(!flushThemeRows()){
+    $('editThemeSelect').value=editingThemeId;
+    return;
+  }
+  editingThemeId=id;
+  renderEditTheme();
+}
+
+function getThemeName(excludeId=null){
+  const name=$('themeNameInput').value.trim();
+  if(!name){alert('テーマ名を入力してください。');return null;}
+  if(themeDraft.some(t=>t.id!==excludeId && t.name===name)){
+    alert('同じ名前のテーマがあります。別の名前を入力してください。');
+    return null;
+  }
+  return name;
+}
+
+function addTheme(){
+  const name=getThemeName();
+  if(!name || !flushThemeRows()) return;
+  const id='theme-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+  themeDraft.push({id,name,words:[]});
+  editingThemeId=id;
+  renderEditTheme();
+}
+
+function renameTheme(){
+  const name=getThemeName(editingThemeId);
+  if(!name || !flushThemeRows()) return;
+  editingTheme().name=name;
+  renderEditTheme();
+}
+
+function deleteTheme(){
+  if(themeDraft.length<=1) return;
+  if(!confirm('「'+editingTheme().name+'」の単語をすべて削除しますか？ 保存するまでは取り消せます。')) return;
+  themeDraft=themeDraft.filter(t=>t.id!==editingThemeId);
+  editingThemeId=themeDraft[0].id;
+  renderEditTheme();
 }
 
 function makeWordRow(label='',kana=''){
@@ -240,28 +368,35 @@ function updateWordCount(){
 }
 
 function openWordModal(){
-  if(state.active) return;
-  fillWordRows(words);
+  if(state.challenge || state.active) return;
+  themeDraft = themeStore.themes.map(t=>({...t,words:t.words.map(w=>[...w])}));
+  editingThemeId = themeStore.selectedId;
+  renderEditTheme();
   showModal('wordModal');
 }
 
 function saveCustomWords(){
-  const parsed = collectWordRows();
-  if(!parsed.length){
-    alert('「表示する文字」と「ふりがな」を1つ以上登録してください。');
+  if(!flushThemeRows()) return;
+  const playable = themeDraft.find(t=>t.id===editingThemeId && t.words.length)
+    || themeDraft.find(t=>t.id===themeStore.selectedId && t.words.length)
+    || themeDraft.find(t=>t.words.length);
+  if(!playable){
+    alert('少なくとも1つのテーマに単語を登録してください。');
     return;
   }
-  words = parsed;
-  saveWords();
+  const next = {themes:themeDraft,selectedId:playable.id};
+  if(!persistThemes(next)) return;
+  themeStore=next;
+  themeDraft=null;
+  refreshPlayThemes();
   hideModal('wordModal');
-  $('jp').textContent = `単語を${words.length}語保存しました`;
+  $('jp').textContent = 'テーマを保存しました';
   $('roman').textContent = 'スペースキーでゲームスタート';
 }
 
 function resetWords(){
-  words = DEFAULT_WORDS.map(w=>[...w]);
-  try{ localStorage.removeItem(WORD_STORAGE_KEY); }catch(_e){}
-  fillWordRows(words);
+  if(!confirm('編集中のテーマを初期単語に戻しますか？')) return;
+  fillWordRows(DEFAULT_WORDS.map(w=>[...w]));
 }
 
 /* =========================================================
@@ -839,13 +974,33 @@ function markCurrentPitch(){
   if(state.pitchIndex<TOTAL_PITCHES) $(`dot${state.pitchIndex}`)?.classList.add('current');
 }
 
-function chooseNextWord(){
-  let candidates = words;
-  if(words.length>1 && state.lastWordKey){
-    candidates = words.filter(w=>`${w[0]}\u0000${w[1]}`!==state.lastWordKey);
+// 同じ表示単語は1種類にまとめ、一巡するまで引き直さない。
+function makeWordDeck(source,previousLabel){
+  const groups = new Map();
+  for(const word of source){
+    const label = word[0].trim();
+    if(!groups.has(label)) groups.set(label,[]);
+    groups.get(label).push(word);
   }
-  const chosen = candidates[Math.floor(Math.random()*candidates.length)];
-  state.lastWordKey = `${chosen[0]}\u0000${chosen[1]}`;
+  // 同じ表示文字に複数の読みがある場合も、1巡につき1回だけ出題する。
+  const deck = [...groups.values()].map(group=>group[Math.floor(Math.random()*group.length)]);
+  // Fisher–Yates: 毎巡ランダムに並べ替える。
+  for(let i=deck.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [deck[i],deck[j]] = [deck[j],deck[i]];
+  }
+  // 一巡の境目でも、2種類以上あれば連続出題を防ぐ。
+  if(deck.length>1 && deck[0][0].trim()===previousLabel){
+    const j=1+Math.floor(Math.random()*(deck.length-1));
+    [deck[0],deck[j]]=[deck[j],deck[0]];
+  }
+  return deck;
+}
+
+function chooseNextWord(){
+  if(!state.wordDeck.length) state.wordDeck=makeWordDeck(words,state.lastWordKey);
+  const chosen=state.wordDeck.shift();
+  state.lastWordKey=chosen[0].trim();
   return chosen;
 }
 
@@ -860,12 +1015,15 @@ function resetChallenge(){
   state.hrs = 0;
   state.pitchIndex = 0;
   state.lastWordKey = null;
+  state.wordDeck = [];
 
   $('hrs').textContent = '0';
   $('pitchNo').textContent = '0';
   $('pitcher').src = PITCHER_FRAMES[0];
   $('start').disabled = true;
   $('duration').disabled = true;
+  $('themeSelect').disabled = true;
+  $('wordSettingsBtn').disabled = true;
   $('timeoutBtn').disabled = false;
   $('summary').classList.remove('show');
   $('jp').textContent = 'プレイボール！';
@@ -1024,6 +1182,8 @@ function endChallenge(){
   state.paused = false;
   $('start').disabled = false;
   $('duration').disabled = false;
+  $('themeSelect').disabled = false;
+  $('wordSettingsBtn').disabled = false;
   $('timeoutBtn').disabled = true;
   $('pitcher').src = PITCHER_FRAMES[0];
   $('finalHR').textContent = state.hrs;
@@ -1119,7 +1279,7 @@ function isModalOpen(){
    キー入力 / イベント
    ========================================================= */
 function handleGameKeydown(e){
-  if(isModalOpen()) return;
+  if(isModalOpen() || e.target?.tagName==='SELECT') return;
 
   if(e.code==='Space'){
     e.preventDefault();
@@ -1167,6 +1327,17 @@ function bindEvents(){
 
   $('start').addEventListener('click',resetChallenge);
   $('again').addEventListener('click',resetChallenge);
+  $('chooseThemeAgain').addEventListener('click',()=>{
+    $('summary').classList.remove('show');
+    $('jp').textContent='テーマを選んでスタート';
+    $('roman').textContent='スペースキーでゲームスタート';
+  });
+
+  $('themeSelect').addEventListener('change',e=>changePlayTheme(e.target.value));
+  $('editThemeSelect').addEventListener('change',e=>switchEditTheme(e.target.value));
+  $('addThemeBtn').addEventListener('click',addTheme);
+  $('renameThemeBtn').addEventListener('click',renameTheme);
+  $('deleteThemeBtn').addEventListener('click',deleteTheme);
 
   $('wordSettingsBtn').addEventListener('click',openWordModal);
   $('closeWordsBtn').addEventListener('click',()=>hideModal('wordModal'));
@@ -1234,6 +1405,7 @@ async function init(){
   $('timeoutBtn').disabled = true;
   buildPitchDots();
   updateKeyboardGuide();
+  refreshPlayThemes();
   bindEvents();
   await initStadiums();
 }

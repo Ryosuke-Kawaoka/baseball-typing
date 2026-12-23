@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>タイピング ホームランチャレンジ</title>
-  <link rel="stylesheet" href="style.css?v=35">
+  <link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
 <div id="app">
@@ -22,6 +22,9 @@
       <button id="start" type="button">10球チャレンジ開始</button>
       <label class="controlGroup bgSelectLabel">背景
         <select id="backgroundSelect"></select>
+      </label>
+      <label class="controlGroup themeSelectLabel">テーマ
+        <select id="themeSelect" aria-label="出題テーマ"></select>
       </label>
       <button id="wordSettingsBtn" type="button">単語を編集</button>
       <button id="timeoutBtn" type="button">タイム</button>
@@ -171,8 +174,19 @@
   <div class="modalCard wordModalCard">
     <button id="closeWordsX" class="modalClose" type="button" aria-label="閉じる">×</button>
     <div class="wordModalIcon">✦</div>
-    <h2>単語の設定</h2>
-    <p class="modalIntro">「表示する文字」と「ふりがな」を設定してください。改行した一覧を貼り付けると1行ずつ展開されます。最大100個です。</p>
+    <h2>テーマ別・単語の設定</h2>
+    <div class="themeEditor">
+      <label for="editThemeSelect">編集するテーマ</label>
+      <select id="editThemeSelect"></select>
+      <label for="themeNameInput">テーマ名</label>
+      <input id="themeNameInput" type="text" maxlength="40" placeholder="例：野球、動物、学校">
+      <div class="themeEditorActions">
+        <button id="addThemeBtn" type="button">＋ 新しいテーマ</button>
+        <button id="renameThemeBtn" type="button">名前を変更</button>
+        <button id="deleteThemeBtn" type="button">テーマを削除</button>
+      </div>
+    </div>
+    <p class="modalIntro">テーマごとに最大100語。改行した一覧を貼り付けると1行ずつ展開されます。保存するを押すと、すべてのテーマの変更が保存されます。</p>
     <div class="wordGridHeader"><span>表示する文字</span><span>ふりがな</span><span></span></div>
     <div id="wordRows" class="wordRows"></div>
     <div class="wordModalFooter">
@@ -197,9 +211,10 @@
     <div class="summaryNumber"><span id="finalHR">0</span>本</div>
     <div id="finalText" class="summaryText"></div>
     <button id="again" type="button">もう一度チャレンジ</button>
+    <button id="chooseThemeAgain" type="button">テーマを選び直す</button>
   </div>
 </div>
 
-<script src="script.js?v=35"></script>
+<script src="script.js?v=37"></script>
 </body>
 </html>
