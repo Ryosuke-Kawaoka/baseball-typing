@@ -26,8 +26,8 @@ const KAKUSHIN_STORE = 'kakushinImages';
 const MAX_WORDS = 100;
 
 const PITCHER_FRAMES = Array.from(
-  {length:30},
-  (_,i) => `pitcher_frames/frame_${String(i+1).padStart(2,'0')}.png`
+  {length:10},
+  (_,i) => `pitcher_frames/frame_${String(i+1).padStart(2,'0')}.png?v=44`
 );
 // Preload all animation frames before the first pitch.
 const PITCHER_PRELOAD = PITCHER_FRAMES.map(src => { const img = new Image(); img.src = src; return img; });
@@ -1017,11 +1017,11 @@ function clearPitcherAnimation(){
 
 function pitcherAnimation(){
   clearPitcherAnimation();
-  const frameMs = 30;
+  const frameMs = 90;
   PITCHER_FRAMES.forEach((src,index)=>{
     state.animTimers.push(setTimeout(()=>{
       $('pitcher').src = src;
-      if(index===24) beep(180,.05,'square',.025);
+      if(index===8) beep(180,.05,'square',.025);
     },index*frameMs));
   });
 }
